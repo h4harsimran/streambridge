@@ -1276,6 +1276,8 @@
     syncServerType("emby");
 
     /*── 2 · Helper ──*/
+    let authDeviceId = "";
+
     async function authenticateEmby(serverUrl, username, password) {
       const res = await fetch("/api/get-emby-tokens", {
         method: "POST",
@@ -1293,7 +1295,8 @@
       return {
         User: { Id: data.Id },
         AccessToken: data.AccessToken,
-        ServerId: data.ServerId
+        ServerId: data.ServerId,
+        DeviceId: data.DeviceId
       };
     }
 
@@ -1387,6 +1390,7 @@
         cf.serverUrl.value ||= url;
         cf.userId.value ||= data?.User?.Id || "";
         cf.accessToken.value ||= data?.AccessToken || "";
+        if (data?.DeviceId) authDeviceId = data.DeviceId;
       } catch (err) {
         alert(err.message);
       } finally {
@@ -1518,8 +1522,11 @@
       // Required fields
       const serverUrlRaw = formData.get("serverUrl");
       cfg.serverUrl = serverUrlRaw ? serverUrlRaw.trim().replace(/\/+$/, "") : "";
-      cfg.userId = formData.get("userId");
-      cfg.accessToken = formData.get("accessToken");
+      cfg.userId = (formData.get("userId") || "").trim();
+      cfg.accessToken = (formData.get("accessToken") || "").trim();
+      if (authDeviceId) {
+        cfg.deviceId = authDeviceId;
+      }
 
       // Validate required fields
       if (!cfg.serverUrl || !cfg.userId || !cfg.accessToken) {
@@ -1619,6 +1626,7 @@
           if (decoded.serverUrl) cf.serverUrl.value = decoded.serverUrl;
           if (decoded.userId) cf.userId.value = decoded.userId;
           if (decoded.accessToken) cf.accessToken.value = decoded.accessToken;
+          if (decoded.deviceId && typeof decoded.deviceId === "string") authDeviceId = decoded.deviceId;
           if (decoded.streamName) cf.streamName.value = decoded.streamName;
           if (decoded.showServerName !== undefined) cf.showServerName.checked = !!decoded.showServerName;
           if (decoded.includeSubtitles !== undefined) cf.includeSubtitles.checked = !!decoded.includeSubtitles;
