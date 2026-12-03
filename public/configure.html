@@ -870,6 +870,10 @@
           <label>Access Token / API Key</label>
           <input name="accessToken" required>
         </div>
+        <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-top:0.85rem;">
+          <button type="button" id="testConnBtn" class="mini-btn" style="flex-shrink:0;">Test Connection</button>
+          <small id="testConnStatus" style="font-size:0.8rem;color:var(--text-dim);margin:0;"></small>
+        </div>
       </div>
 
       <!-- Advanced Options Section -->
@@ -1615,12 +1619,97 @@
       $("#cfgOut").appendChild(copyBtn);
     });
 
+    /*── Test Connection Handler ──*/
+    const testConnBtn = $("#testConnBtn");
+    const testConnStatus = $("#testConnStatus");
+    if (testConnBtn && testConnStatus) {
+      const cfEl = $("#cfg");
+      ["serverUrl", "userId", "accessToken"].forEach(field => {
+        if (cfEl?.[field]) {
+          cfEl[field].addEventListener("input", () => {
+            testConnStatus.textContent = "";
+          });
+        }
+      });
+
+      testConnBtn.addEventListener("click", async () => {
+        const serverUrl = cfEl?.serverUrl?.value?.trim() || "";
+        const userId = cfEl?.userId?.value?.trim() || "";
+        const accessToken = cfEl?.accessToken?.value?.trim() || "";
+
+        if (!serverUrl || !userId || !accessToken) {
+          testConnStatus.textContent = "Enter Server URL, User ID & Token first";
+          testConnStatus.style.color = "#f59e0b";
+          return;
+        }
+
+        const normalizedUrl = serverUrl.replace(/\/+$/, "");
+        if (!/^https?:\/\//i.test(normalizedUrl)) {
+          testConnStatus.textContent = "URL must start with http:// or https://";
+          testConnStatus.style.color = "#ef4444";
+          return;
+        }
+        try {
+          new URL(normalizedUrl);
+        } catch {
+          testConnStatus.textContent = "Please enter a valid server URL";
+          testConnStatus.style.color = "#ef4444";
+          return;
+        }
+
+        testConnBtn.disabled = true;
+        testConnBtn.textContent = "Testing…";
+        testConnStatus.textContent = "";
+        testConnStatus.style.color = "var(--text-dim)";
+
+        try {
+          const res = await fetch("/api/test-emby-connection", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ serverUrl: normalizedUrl, userId, accessToken })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            throw new Error(data.err || `HTTP ${res.status}`);
+          }
+
+          const parts = ["Connected"];
+          if (data.userName) parts.push(`as ${data.userName}`);
+          if (data.serverName) parts.push(`on ${data.serverName}`);
+          if (data.serverVersion) parts.push(`(v${data.serverVersion})`);
+          testConnStatus.textContent = parts.join(" ");
+          testConnStatus.style.color = "var(--accent)";
+        } catch (err) {
+          testConnStatus.textContent = err.message || "Connection test failed";
+          testConnStatus.style.color = "#ef4444";
+        } finally {
+          testConnBtn.disabled = false;
+          testConnBtn.textContent = "Test Connection";
+        }
+      });
+    }
+
+    function decodeBase64Url(str) {
+      let base64 = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+      const pad = base64.length % 4;
+      if (pad === 2) base64 += "==";
+      else if (pad === 3) base64 += "=";
+      else if (pad === 1) throw new Error("Invalid base64url string");
+
+      const binary = atob(base64);
+      if (typeof TextDecoder !== "undefined") {
+        const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+        return new TextDecoder().decode(bytes);
+      }
+      return decodeURIComponent(escape(binary));
+    }
+
     // Auto pre-fill if loaded from /:cfg/configure
     try {
       const parts = window.location.pathname.split("/").filter(Boolean);
       if (parts.length >= 2 && parts[parts.length - 1] === "configure") {
         const cfgStr = parts[parts.length - 2];
-        const decoded = JSON.parse(decodeURIComponent(escape(atob(cfgStr.replace(/-/g, "+").replace(/_/g, "/")))));
+        const decoded = JSON.parse(decodeBase64Url(cfgStr));
         if (decoded) {
           const cf = $("#cfg");
           if (decoded.serverUrl) cf.serverUrl.value = decoded.serverUrl;

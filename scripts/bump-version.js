@@ -1,11 +1,17 @@
 #!/usr/bin/env node
 /**
- * Bump patch version (1.2.X → 1.2.X+1) in package.json and readme.md.
- * Run before commit: npm run version:patch
+ * Bump version (patch, minor, or major) in package.json and readme.md.
+ * Run before commit: npm run version:patch | npm run version:minor
  */
 
 const fs = require("fs");
 const path = require("path");
+
+const bumpType = (process.argv[2] || "patch").toLowerCase();
+if (!["patch", "minor", "major"].includes(bumpType)) {
+  console.error("Usage: node scripts/bump-version.js [patch|minor|major]");
+  process.exit(1);
+}
 
 const root = path.resolve(__dirname, "..");
 const pkgPath = path.join(root, "package.json");
@@ -17,7 +23,17 @@ if (parts.length !== 3 || parts.some(isNaN)) {
   console.error("Invalid version in package.json:", pkg.version);
   process.exit(1);
 }
-parts[2] += 1;
+
+if (bumpType === "major") {
+  parts[0] += 1;
+  parts[1] = 0;
+  parts[2] = 0;
+} else if (bumpType === "minor") {
+  parts[1] += 1;
+  parts[2] = 0;
+} else {
+  parts[2] += 1;
+}
 const newVersion = parts.join(".");
 
 pkg.version = newVersion;

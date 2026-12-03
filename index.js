@@ -11,7 +11,7 @@ const cors         = require("cors");
 const rateLimit    = require("express-rate-limit");
 const axios        = require("axios");
 const embyClient   = require("./lib/embyClient");
-const { shouldFilterStream } = require("./lib/commonClient");
+const { shouldFilterStream, buildBingeGroup } = require("./lib/commonClient");
 const { redactSecrets } = require("./lib/redact");
 const { version } = require("./package.json");
 // JELLYFIN: Jellyfin client import commented out for future Jellyfin support
@@ -130,6 +130,28 @@ function decodeCfg(str) {
 }
 
 /**
+ * Validates and normalizes serverUrl, userId, and accessToken from an API request body.
+ * @param {object} body
+ * @returns {{ normalizedUrl: string, userId: string, accessToken: string } | { err: string }}
+ */
+function validateEmbyCreds(body) {
+  const serverUrl   = typeof body?.serverUrl === "string" ? body.serverUrl.trim() : "";
+  const userId      = typeof body?.userId === "string" ? body.userId.trim() : "";
+  const accessToken = typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
+
+  if (!serverUrl || !userId || !accessToken) {
+    return { err: "serverUrl, userId, and accessToken are required" };
+  }
+
+  const normalizedUrl = serverUrl.replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(normalizedUrl)) {
+    return { err: "URL must start with http:// or https://" };
+  }
+
+  return { normalizedUrl, userId, accessToken };
+}
+
+/**
  * Creates the configured Express application without binding a network port.
  * @param {object} [options={}]
  * @param {object} [options.embyClient] - Optional Emby client override for testing.
@@ -153,6 +175,14 @@ function createApp(options = {}) {
     legacyHeaders: false
   });
 
+  const embyUtilityLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    message: { err: "Too many requests. Try again later." },
+    standardHeaders: true,
+    legacyHeaders: false
+  });
+
   app.use(express.json({ limit: "2kb" }));
 
   app.get("/health", (_req, res) => {
@@ -170,7 +200,7 @@ function createApp(options = {}) {
     }
 
     const normalizedUrl = serverUrl.replace(/\/+$/, "");
-    if (!normalizedUrl.startsWith("http://") && !normalizedUrl.startsWith("https://")) {
+    if (!/^https?:\/\//i.test(normalizedUrl)) {
       return res.status(400).json({ err: "URL must start with http:// or https://" });
     }
 
@@ -186,6 +216,8 @@ function createApp(options = {}) {
         },
         data: { Username: username, Pw: password || "" },
         timeout: 5000,
+        httpAgent: embyClient.httpAgent,
+        httpsAgent: embyClient.httpsAgent,
         validateStatus: () => true
       });
 
@@ -215,20 +247,65 @@ function createApp(options = {}) {
     }
   });
 
-  app.post("/api/get-emby-playlists", embyAuthLimiter, async (req, res) => {
-    const serverUrl   = typeof req.body?.serverUrl === "string" ? req.body.serverUrl.trim() : "";
-    const userId      = typeof req.body?.userId === "string" ? req.body.userId.trim() : "";
-    const accessToken = typeof req.body?.accessToken === "string" ? req.body.accessToken.trim() : "";
-
-    if (!serverUrl || !userId || !accessToken) {
-      return res.status(400).json({ err: "serverUrl, userId, and accessToken are required" });
+  app.post("/api/test-emby-connection", embyUtilityLimiter, async (req, res) => {
+    const creds = validateEmbyCreds(req.body);
+    if (creds.err) {
+      return res.status(400).json({ ok: false, err: creds.err });
     }
 
-    const normalizedUrl = serverUrl.replace(/\/+$/, "");
-    if (!normalizedUrl.startsWith("http://") && !normalizedUrl.startsWith("https://")) {
-      return res.status(400).json({ err: "URL must start with http:// or https://" });
+    const { normalizedUrl, userId, accessToken } = creds;
+    const [userSettled, infoSettled] = await Promise.allSettled([
+      axios({
+        method: "GET",
+        url: `${normalizedUrl}/Users/${encodeURIComponent(userId)}`,
+        headers: { "X-Emby-Token": accessToken },
+        timeout: 8000,
+        httpAgent: embyClient.httpAgent,
+        httpsAgent: embyClient.httpsAgent,
+        validateStatus: () => true
+      }),
+      axios({
+        method: "GET",
+        url: `${normalizedUrl}/System/Info/Public`,
+        timeout: 5000,
+        httpAgent: embyClient.httpAgent,
+        httpsAgent: embyClient.httpsAgent,
+        validateStatus: () => true
+      })
+    ]);
+
+    if (userSettled.status === "rejected") {
+      const e = userSettled.reason;
+      const msg = e?.response?.data?.Message || e?.response?.data?.message || e?.code || e?.message || "Connection failed";
+      return res.status(502).json({ ok: false, err: redactSecrets(msg, [normalizedUrl, accessToken]) });
     }
 
+    const userRes = userSettled.value;
+    const userData = userRes?.data;
+    if (userRes.status !== 200 || !userData?.Id) {
+      const msg = userData?.Message || userData?.message || (userRes.status !== 200 ? `HTTP ${userRes.status}` : "Invalid user response");
+      return res.status(400).json({ ok: false, err: redactSecrets(msg, [normalizedUrl, accessToken]) });
+    }
+
+    const infoData = (infoSettled.status === "fulfilled" && infoSettled.value?.status === 200)
+      ? infoSettled.value.data
+      : null;
+
+    return res.json({
+      ok: true,
+      userName: userData.Name || undefined,
+      serverName: infoData?.ServerName || undefined,
+      serverVersion: infoData?.Version || undefined
+    });
+  });
+
+  app.post("/api/get-emby-playlists", embyUtilityLimiter, async (req, res) => {
+    const creds = validateEmbyCreds(req.body);
+    if (creds.err) {
+      return res.status(400).json({ err: creds.err });
+    }
+
+    const { normalizedUrl, userId, accessToken } = creds;
     try {
       const ax = await axios({
         method: "GET",
@@ -240,7 +317,9 @@ function createApp(options = {}) {
         headers: {
           "X-Emby-Token": accessToken
         },
-        timeout: 8000
+        timeout: 8000,
+        httpAgent: embyClient.httpAgent,
+        httpsAgent: embyClient.httpsAgent
       });
 
       const items = ax.data?.Items || [];
@@ -325,7 +404,7 @@ function createApp(options = {}) {
             filename: s.mediaInfo?.filename ?? undefined,
             videoSize: (typeof s.mediaInfo?.size === "number" && s.mediaInfo.size > 0) ? s.mediaInfo.size : undefined,
             notWebReady: true,
-            bingeGroup: `${streamName}-${(s.qualityTitle || "Direct Play").trim()}`
+            bingeGroup: buildBingeGroup(streamName, s.mediaInfo)
           };
 
           return {
