@@ -8,7 +8,7 @@
 
 ![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
-![Node.js](https://img.shields.io/badge/node-%3E%3D14.0.0-brightgreen.svg)
+![Node.js](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen.svg)
 ![Status](https://img.shields.io/badge/status-active-success.svg)
 
 **Stream media from your personal or shared Emby server directly in Stremio using IMDb, TMDb, Tvdb, or Anidb IDs.**
@@ -233,7 +233,6 @@ npm start
 
 - **Runtime**: Node.js
 - **Framework**: Express.js
-- **SDK**: [stremio-addon-sdk](https://github.com/Stremio/stremio-addon-sdk)
 - **APIs**: Emby REST API
 - **HTTP Client**: Axios
 - **Middleware**: CORS
