@@ -135,9 +135,12 @@ app.post("/api/get-emby-playlists", embyAuthLimiter, async (req, res) => {
 // Helper: build a naked manifest (no user-specific data yet)
 // ──────────────────────────────────────────────────────────────────────────
 function baseManifest (req = null) {
-  const host = req && typeof req.get === "function" ? req.get("host") : null;
-  const proto = req?.protocol || "https";
-  const logoUrl = host ? `${proto}://${host}/logo.svg` : "/logo.svg";
+  const rawHost = req && typeof req.get === "function"
+    ? (req.get("x-forwarded-host") || req.get("host") || "")
+    : "";
+  const host = rawHost.split(",")[0].trim();
+  const proto = (req?.protocol || "https").split(",")[0].trim();
+  const logoUrl = (host && host.includes(".")) ? `${proto}://${host}/logo.svg` : "/logo.svg";
   const idPrefixes = ["tt", "imdb:", "tmdb:", "tvdb:", "anidb:"];
 
   return {
@@ -267,6 +270,7 @@ app.get(["/:cfg/manifest.json", "/:cfg/manifest.json/manifest.json"], (req, res)
   }
   mf.behaviorHints.configurationRequired = false;
 
+  res.set("Cache-Control", "private, max-age=300");
   res.json(mf);
 });
 
@@ -396,6 +400,7 @@ app.get("/manifest.json", (req, res) => {
   if (!mf) {
     return res.status(500).json({ err: "Server error: Failed to generate base manifest object." });
   }
+  res.set("Cache-Control", "public, max-age=300");
   res.json(mf);
 });
 
