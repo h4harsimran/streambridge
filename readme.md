@@ -164,6 +164,8 @@ Yes! You can install the addon multiple times with different configurations to c
 
 No. Your server must be reachable from the internet with a **public** IP or hostname. Localhost and private network addresses (e.g. 192.168.x.x) do not work.
 
+If you run your own copy of StreamBridge on the same network as your server, set the environment variable `ALLOW_PRIVATE_ADDRESSES=true` so it can connect to a private address. Leave it unset on any instance that other people can reach.
+
 ### What IDs are supported?
 
 StreamBridge supports:

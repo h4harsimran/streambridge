@@ -10,6 +10,7 @@ const path         = require("path");
 const cors         = require("cors");
 const rateLimit    = require("express-rate-limit");
 const axios        = require("axios");
+const netguard     = require("./lib/netguard");
 const embyClient   = require("./lib/embyClient");
 const { shouldFilterStream, buildBingeGroup } = require("./lib/commonClient");
 const { redactSecrets } = require("./lib/redact");
@@ -218,6 +219,7 @@ function createApp(options = {}) {
         timeout: 5000,
         httpAgent: embyClient.httpAgent,
         httpsAgent: embyClient.httpsAgent,
+        proxy: netguard.proxySetting(),
         validateStatus: () => true
       });
 
@@ -262,6 +264,7 @@ function createApp(options = {}) {
         timeout: 8000,
         httpAgent: embyClient.httpAgent,
         httpsAgent: embyClient.httpsAgent,
+        proxy: netguard.proxySetting(),
         validateStatus: () => true
       }),
       axios({
@@ -270,6 +273,7 @@ function createApp(options = {}) {
         timeout: 5000,
         httpAgent: embyClient.httpAgent,
         httpsAgent: embyClient.httpsAgent,
+        proxy: netguard.proxySetting(),
         validateStatus: () => true
       })
     ]);
@@ -319,7 +323,8 @@ function createApp(options = {}) {
         },
         timeout: 8000,
         httpAgent: embyClient.httpAgent,
-        httpsAgent: embyClient.httpsAgent
+        httpsAgent: embyClient.httpsAgent,
+        proxy: netguard.proxySetting()
       });
 
       const items = ax.data?.Items || [];
