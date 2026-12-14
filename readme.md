@@ -158,7 +158,7 @@ Stremio Catalog Addon → StreamBridge → Your Emby Server → Direct Play
 
 ### Can I use this with multiple servers?
 
-Yes! You can install the addon multiple times with different configurations to connect to multiple Emby servers.
+Yes! You can install the addon multiple times with different configurations to connect to multiple Emby servers. Start each one from the configuration page so it gets its own ID in Stremio; installing from an existing install's configure link updates that install instead.
 
 ### Does this work with local servers?
 

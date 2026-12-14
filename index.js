@@ -92,6 +92,12 @@ function decodeCfg(str) {
   cfg.accessToken = cfg.accessToken.trim();
 
   // Type-safe coercion of optional fields with backward-compatible defaults
+  // Optional per-install ID, so the same server can be added to Stremio more than once
+  // (or several servers added) without one install replacing another.
+  if (typeof cfg.instanceId !== "string" || !/^[a-z0-9]{8,32}$/.test(cfg.instanceId)) {
+    delete cfg.instanceId;
+  }
+
   cfg.serverType = ["emby", "jellyfin"].includes(cfg.serverType) ? cfg.serverType : "emby";
   cfg.showServerName = cfg.showServerName === true;
   cfg.streamName = (typeof cfg.streamName === "string" && cfg.streamName.trim())
@@ -353,7 +359,8 @@ function createApp(options = {}) {
       return res.status(500).json({ err: "Server error: Failed to generate base manifest object." });
     }
 
-    mf.id += "." + cfgString.slice(0, 8);
+    // Configs made before instanceId existed keep their original ID, so existing installs are untouched.
+    mf.id += "." + (cfg.instanceId || cfgString.slice(0, 8));
 
     // Conditionally show clean hostname based on config (defaults to false)
     if (cfg.showServerName === true) {

@@ -1509,6 +1509,15 @@
       const formData = new FormData(e.target);
       const cfg = {};
 
+      // A new install gets its own instanceId, which becomes part of the addon ID in Stremio,
+      // so installing a second time (another server, or another user) adds an addon instead of
+      // replacing the first. Reconfiguring keeps the existing install's ID, or lack of one.
+      if (reconfiguring) {
+        if (existingInstanceId) cfg.instanceId = existingInstanceId;
+      } else {
+        cfg.instanceId = newInstanceId();
+      }
+
       // Always default to Emby (Jellyfin support commented out for future)
       // JELLYFIN: Server type selection logic commented out
       // const selectedServerTypeEl = $("#selectedServerType");
@@ -1689,6 +1698,15 @@
       });
     }
 
+    let reconfiguring = false;
+    let existingInstanceId = null;
+
+    function newInstanceId() {
+      const bytes = new Uint8Array(6);
+      crypto.getRandomValues(bytes);
+      return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+    }
+
     function decodeBase64Url(str) {
       let base64 = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
       const pad = base64.length % 4;
@@ -1711,6 +1729,10 @@
         const cfgStr = parts[parts.length - 2];
         const decoded = JSON.parse(decodeBase64Url(cfgStr));
         if (decoded) {
+          reconfiguring = true;
+          if (typeof decoded.instanceId === "string" && /^[a-z0-9]{8,32}$/.test(decoded.instanceId)) {
+            existingInstanceId = decoded.instanceId;
+          }
           const cf = $("#cfg");
           if (decoded.serverUrl) cf.serverUrl.value = decoded.serverUrl;
           if (decoded.userId) cf.userId.value = decoded.userId;
