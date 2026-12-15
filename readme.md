@@ -78,9 +78,10 @@ Before installing StreamBridge, ensure you have:
 
 ### Option 1: Direct Install (Recommended)
 
-1. **Click the configure link**:
+1. **Click a configure link**:
 
-   [https://39427cdac546-streambridge.baby-beamup.club/configure](https://39427cdac546-streambridge.baby-beamup.club/configure)
+   - **BeamUp (Primary):** [https://39427cdac546-streambridge.baby-beamup.club/configure](https://39427cdac546-streambridge.baby-beamup.club/configure)
+   - **ElfHosted (Community Mirror):** [https://streambridge.elfhosted.com/configure](https://streambridge.elfhosted.com/configure)
 
 2. **Configure your server**:
    - Enter your **Server URL** (You can use either of http or https now)
@@ -97,9 +98,10 @@ Before installing StreamBridge, ensure you have:
 
 1. **Open Stremio** and go to Addons
 
-2. **Install using the manifest link**:
+2. **Install using a manifest link**:
 
-   [https://39427cdac546-streambridge.baby-beamup.club/manifest.json](https://39427cdac546-streambridge.baby-beamup.club/manifest.json)
+   - **BeamUp (Primary):** [https://39427cdac546-streambridge.baby-beamup.club/manifest.json](https://39427cdac546-streambridge.baby-beamup.club/manifest.json)
+   - **ElfHosted (Community Mirror):** [https://streambridge.elfhosted.com/manifest.json](https://streambridge.elfhosted.com/manifest.json)
 
 
 3. **Configure the addon**:
