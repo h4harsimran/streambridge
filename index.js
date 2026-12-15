@@ -8,7 +8,7 @@ const crypto       = require("crypto");
 const express      = require("express");
 const path         = require("path");
 const cors         = require("cors");
-const rateLimit    = require("express-rate-limit");
+const { rateLimit } = require("express-rate-limit");
 const axios        = require("axios");
 const netguard     = require("./lib/netguard");
 const embyClient   = require("./lib/embyClient");
@@ -159,6 +159,39 @@ function validateEmbyCreds(body) {
 }
 
 /**
+ * Reads TRUST_PROXY, Express's "trust proxy" setting, which decides the client
+ * IP the rate limiters key on. Default 1: one reverse proxy in front.
+ * Behind a CDN plus a reverse proxy (Cloudflare then nginx or Traefik), set it
+ * to 2, or every user arriving through the same CDN edge shares one limit.
+ * Accepts a hop count (0 to 5), "false", or a comma-separated list of trusted
+ * addresses and subnets (Express also accepts loopback, linklocal and
+ * uniquelocal). "true" is refused: it trusts the leftmost X-Forwarded-For
+ * entry, which any client can set, so the limits could be bypassed.
+ * @param {string|undefined} [raw=process.env.TRUST_PROXY]
+ * @returns {number|boolean|string}
+ */
+const MAX_TRUST_PROXY_HOPS = 5;
+
+function trustProxySetting(raw = process.env.TRUST_PROXY) {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (value === "") return 1;
+  if (/^\d+$/.test(value)) {
+    const hops = Number(value);
+    // A hop count past the real chain trusts client-written entries, which is
+    // as bad as "true". Real deployments sit behind one to three proxies.
+    if (hops > MAX_TRUST_PROXY_HOPS) {
+      throw new Error(`TRUST_PROXY=${value} is more hops than any real proxy chain; use 1 to ${MAX_TRUST_PROXY_HOPS}`);
+    }
+    return hops;
+  }
+  if (value.toLowerCase() === "false") return false;
+  if (value.toLowerCase() === "true") {
+    throw new Error("TRUST_PROXY=true would let any client choose its own IP; set a hop count instead");
+  }
+  return value;
+}
+
+/**
  * Creates the configured Express application without binding a network port.
  * @param {object} [options={}]
  * @param {object} [options.embyClient] - Optional Emby client override for testing.
@@ -169,7 +202,7 @@ function createApp(options = {}) {
   const app = express();
 
   app.disable("x-powered-by");
-  app.set("trust proxy", 1);
+  app.set("trust proxy", trustProxySetting());
 
   app.use(cors());
   app.use(express.static(path.join(__dirname, "public"), { maxAge: "1h" }));
@@ -556,5 +589,6 @@ module.exports = {
   createApp,
   startServer,
   baseManifest,
-  decodeCfg
+  decodeCfg,
+  trustProxySetting
 };
