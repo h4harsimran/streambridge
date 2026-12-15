@@ -166,6 +166,16 @@ No. Your server must be reachable from the internet with a **public** IP or host
 
 If you run your own copy of StreamBridge on the same network as your server, set the environment variable `ALLOW_PRIVATE_ADDRESSES=true` so it can connect to a private address. Leave it unset on any instance that other people can reach.
 
+### Running behind a CDN or more than one proxy?
+
+StreamBridge reads the visitor's IP from the `X-Forwarded-For` header for its rate limits, trusting one entry by default. `TRUST_PROXY` sets how many entries to trust, counted from the right. It must equal the number of entries your own proxies add, which is not always the number of proxies:
+
+- Each proxy you count must append the address it received the request from. Traefik does by default, and Cloudflare adds the visitor's address. nginx passes the header through unchanged unless you set `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
+- Every request must reach StreamBridge through all of those proxies. If some can reach your proxy directly, they can write their own header. Block direct access, or list your proxies' addresses instead of a count.
+- The entries must be bare IP addresses, without port numbers.
+
+Cloudflare in front of Traefik needs `TRUST_PROXY=2`. If the count is too low, everyone arriving through the same CDN edge shares one limit. If it is too high, visitors can choose the IP they are limited by. `TRUST_PROXY` also accepts `false` or a comma-separated list of trusted proxy addresses.
+
 ### What IDs are supported?
 
 StreamBridge supports:
